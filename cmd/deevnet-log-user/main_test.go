@@ -320,3 +320,45 @@ func TestNoMetricsRouteReachesMultitenantOrDelete(t *testing.T) {
 		}
 	}
 }
+
+func renderWithCap(t *testing.T, limit int) (string, error) {
+	t.Helper()
+	edsIngest, edsRead := tokens(0)
+	doc, err := render(
+		base{Backend: "http://127.0.0.1:9428/", OperatorToken: strings.Repeat("o", 64), BridgeToken: strings.Repeat("z", 64),
+			IngestMaxConcurrentRequests: limit},
+		[]tenantFile{{Version: 1, Tenant: "eds", Index: 2, IngestToken: edsIngest, ReadToken: edsRead}})
+	return string(doc), err
+}
+
+// ADR-0022 §6: each tenant's ingest user carries the cap, so one tenant
+// cannot take the store's capacity from the rest. The readers, the operator
+// and the bridge keep vmauth's default: the cap is on what a tenant ships.
+func TestIngestUserCarriesTheConcurrencyCap(t *testing.T) {
+	doc, err := renderWithCap(t, 8)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if block := userBlock(t, doc, "ingest-eds"); !strings.Contains(block, "    max_concurrent_requests: 8\n") {
+		t.Errorf("the ingest user has no cap of 8:\n%s", block)
+	}
+	if n := strings.Count(doc, "max_concurrent_requests:"); n != 1 {
+		t.Errorf("%d users carry a cap, want only the ingest user:\n%s", n, doc)
+	}
+}
+
+func TestNoCapWithoutALimit(t *testing.T) {
+	doc, err := renderWithCap(t, 0)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if strings.Contains(doc, "max_concurrent_requests") {
+		t.Errorf("a cap is rendered with no limit set:\n%s", doc)
+	}
+}
+
+func TestRenderRefusesANegativeCap(t *testing.T) {
+	if _, err := renderWithCap(t, -1); err == nil {
+		t.Fatal("rendered with a negative cap")
+	}
+}

@@ -8,6 +8,22 @@ One tag covers everything this repository builds: the API, the two writers
 
 ## Unreleased
 
+## 0.31.0 (2026-12-01)
+
+### Added
+
+- **Each tenant's ingest user on the log store can carry a concurrency cap** (ADR-0022 §6).
+  `deevnet-log-user` renders vmauth's `max_concurrent_requests` on every `ingest-<tenant>` user
+  when the base file sets `ingest_max_concurrent_requests`. A request over the cap waits up to
+  vmauth's `-maxQueueDuration` and is then answered `429`, so one tenant shipping hard is slowed
+  and the others are not. Readers, the operator and the bridge are not capped.
+
+### Upgrading
+
+- **`ingest_max_concurrent_requests` is a new, optional field in the log store's base file.**
+  Absent or `0`, no cap is rendered, as before. The writer reads the base file strictly, so deploy
+  this writer before a base file that sets the field: an older one refuses it and renders nothing.
+
 ## 0.30.0 (2026-11-27)
 
 ### Changed
