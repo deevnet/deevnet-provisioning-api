@@ -8,6 +8,8 @@ One tag covers everything this repository builds: the API, the two writers
 
 ## Unreleased
 
+## 0.31.0 (2026-12-01)
+
 ### Added
 
 - **Each tenant's ingest user on the log store can carry a concurrency cap** (ADR-0022 §6).
