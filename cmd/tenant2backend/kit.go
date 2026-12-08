@@ -629,6 +629,21 @@ func unitDisabled(u string) bool {
 	return s == "disabled" || s == "masked"
 }
 
+// restartOn restarts the units given, leaving out any the owner turned off: a
+// restart would start one again, and a masked one would refuse it.
+func restartOn(us ...string) error {
+	on := []string{}
+	for _, u := range us {
+		if !unitDisabled(u) {
+			on = append(on, u)
+		}
+	}
+	if len(on) == 0 {
+		return nil
+	}
+	return runCmd(append([]string{"systemctl", "restart"}, on...)...)
+}
+
 func randomHex(n int) (string, error) {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
