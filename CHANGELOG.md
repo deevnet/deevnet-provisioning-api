@@ -8,6 +8,8 @@ One tag covers everything this repository builds: the API, the two writers
 
 ## Unreleased
 
+## 0.32.0 (2026-12-08)
+
 ### Changed
 
 - **`tenant2backend selftest` skips the checks of a service the owner turned off.** Each check
