@@ -60,7 +60,7 @@ func (k *kit) selftestAlerting(st state, hc *http.Client, marker string) []check
 	ntfyBase := fmt.Sprintf("https://%s:%d", st.name("ntfy"), ntfyPort)
 	topic := notifyTopic(st, "selftest")
 	checks := []check{
-		{"alertmanager: configuration loaded", func() error {
+		{name: "alertmanager: configuration loaded", needs: []string{"alertmanager"}, run: func() error {
 			resp, err := http.Get("http://127.0.0.1:9093/-/ready")
 			if err != nil {
 				return err
@@ -71,7 +71,7 @@ func (k *kit) selftestAlerting(st state, hc *http.Client, marker string) []check
 			}
 			return nil
 		}},
-		{"ntfy: the phone's login reads its own topics", func() error {
+		{name: "ntfy: the phone's login reads its own topics", needs: []string{"ntfy"}, run: func() error {
 			if st.NotifyPassword == "" {
 				return errors.New("no login yet: systemctl status backend-alerting")
 			}
@@ -84,7 +84,7 @@ func (k *kit) selftestAlerting(st state, hc *http.Client, marker string) []check
 			}
 			return nil
 		}},
-		{"ntfy: the phone's login publishes nowhere", func() error {
+		{name: "ntfy: the phone's login publishes nowhere", needs: []string{"ntfy"}, run: func() error {
 			if st.NotifyPassword == "" {
 				return errors.New("no login yet: systemctl status backend-alerting")
 			}
@@ -103,7 +103,7 @@ func (k *kit) selftestAlerting(st state, hc *http.Client, marker string) []check
 		return checks
 	}
 	unit := "vmalert@" + st.Tenant
-	return append(checks, check{"alerts: " + unit + " evaluates every group", func() error {
+	return append(checks, check{name: "alerts: " + unit + " evaluates every group", needs: []string{unit}, run: func() error {
 		active, _ := exec.Command("systemctl", "is-active", unit).Output()
 		if s := strings.TrimSpace(string(active)); s != "active" {
 			return fmt.Errorf("%s is %s", unit, s)

@@ -42,14 +42,35 @@ const selftestArrival = 45 * time.Second
 func (k *kit) selftestFile() string { return k.p("/var/lib/backend/selftest.json") }
 
 type selftestResult struct {
-	At     time.Time `json:"at"`
-	Passed int       `json:"passed"`
-	Failed []string  `json:"failed"`
+	At      time.Time `json:"at"`
+	Passed  int       `json:"passed"`
+	Failed  []string  `json:"failed"`
+	Skipped []string  `json:"skipped,omitempty"`
 }
 
+// A check may name the units it needs. When the owner has turned any of them
+// off, as on a small Pi or a card whose own app holds a port, the check is
+// shown as off and is neither passed nor failed.
 type check struct {
-	name string
-	run  func() error
+	name  string
+	run   func() error
+	needs []string
+}
+
+// The units each group of checks needs.
+var (
+	metricsUnits = []string{"vmstorage", "vminsert", "vmselect"}
+	grafanaUnits = []string{"grafana"}
+)
+
+// offUnit returns the first unit in us the owner has turned off, or "".
+func offUnit(us []string) string {
+	for _, u := range us {
+		if unitDisabled(u) {
+			return u
+		}
+	}
+	return ""
 }
 
 func (k *kit) cmdSelftest() error {
@@ -71,24 +92,21 @@ func (k *kit) cmdSelftest() error {
 	var checks []check
 	for _, u := range units {
 		u := u
-		checks = append(checks, check{"service " + u, func() error {
+		checks = append(checks, check{name: "service " + u, needs: []string{u}, run: func() error {
 			out, _ := exec.Command("systemctl", "is-active", u).Output()
 			if s := strings.TrimSpace(string(out)); s != "active" {
-				// Turned off by the owner, as on a small Pi: not a failure.
-				if unitDisabled(u) {
-					return nil
-				}
 				return fmt.Errorf("%s", s)
 			}
 			return nil
 		}})
 	}
 	for _, p := range []struct {
-		what, svc string
-		port      int
-	}{{"broker", "mqtt", brokerPort}, {"log store", "logs", logPort}, {"grafana", "grafana", dashboardPort}, {"ntfy", "ntfy", ntfyPort}} {
+		what, svc, unit string
+		port            int
+	}{{"broker", "mqtt", "mosquitto", brokerPort}, {"log store", "logs", "vmauth", logPort},
+		{"grafana", "grafana", "grafana", dashboardPort}, {"ntfy", "ntfy", "ntfy", ntfyPort}} {
 		p := p
-		checks = append(checks, check{fmt.Sprintf("TLS %s :%d", p.what, p.port), func() error {
+		checks = append(checks, check{name: fmt.Sprintf("TLS %s :%d", p.what, p.port), needs: []string{p.unit}, run: func() error {
 			c, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp",
 				fmt.Sprintf("127.0.0.1:%d", p.port), &tls.Config{RootCAs: pool, ServerName: st.name(p.svc)})
 			if err != nil {
@@ -98,7 +116,7 @@ func (k *kit) cmdSelftest() error {
 		}})
 	}
 	checks = append(checks,
-		check{"log bridge subscribed", func() error {
+		check{name: "log bridge subscribed", run: func() error {
 			resp, err := http.Get("http://127.0.0.1:9099/healthz")
 			if err != nil {
 				return err
@@ -109,10 +127,10 @@ func (k *kit) cmdSelftest() error {
 			}
 			return nil
 		}},
-		check{"device log: MQTT -> bridge -> store", func() error {
+		check{name: "device log: MQTT -> bridge -> store", run: func() error {
 			return k.selftestDeviceLog(st, hc, logBase, marker)
 		}},
-		check{"app log: ingest token -> store", func() error {
+		check{name: "app log: ingest token -> store", run: func() error {
 			body := fmt.Sprintf(`{"_msg":"tenant2backend selftest %s-app","source":"backend-selftest"}`, marker)
 			req, _ := http.NewRequest(http.MethodPost, logBase+"/insert/jsonline", strings.NewReader(body))
 			req.Header.Set("Authorization", "Bearer "+st.IngestToken)
@@ -127,10 +145,10 @@ func (k *kit) cmdSelftest() error {
 			}
 			return waitForLine(hc, logBase, st.ReadToken, fmt.Sprintf("%d-0", st.Index), marker+"-app")
 		}},
-		check{"metrics: ingest token -> store -> read token", func() error {
+		check{name: "metrics: ingest token -> store -> read token", needs: metricsUnits, run: func() error {
 			return selftestMetrics(hc, fmt.Sprintf("https://%s:%d", st.name("metrics"), metricsPort), st, marker)
 		}},
-		check{"metrics: another tenant's partition refused", func() error {
+		check{name: "metrics: another tenant's partition refused", needs: metricsUnits, run: func() error {
 			other := st.Index + 1
 			req, _ := http.NewRequest(http.MethodPost,
 				fmt.Sprintf("https://%s:%d/insert/%d:0/prometheus/api/v1/import/prometheus", st.name("metrics"), metricsPort, other),
@@ -146,7 +164,7 @@ func (k *kit) cmdSelftest() error {
 			}
 			return nil
 		}},
-		check{"grafana: tenant login, Editor in its own organisation", func() error {
+		check{name: "grafana: tenant login, Editor in its own organisation", needs: grafanaUnits, run: func() error {
 			var orgs []struct {
 				OrgID int    `json:"orgId"`
 				Role  string `json:"role"`
@@ -159,7 +177,7 @@ func (k *kit) cmdSelftest() error {
 			}
 			return nil
 		}},
-		check{"grafana: data sources and the starter dashboard", func() error {
+		check{name: "grafana: data sources and the starter dashboard", needs: grafanaUnits, run: func() error {
 			for _, ds := range append(append([]grafana.DataSource{}, grafana.DataSources...), grafana.MetricsDataSources...) {
 				if err := grafanaGet(hc, st, "/api/datasources/uid/"+ds.UID, nil); err != nil {
 					return fmt.Errorf("%s: %w", ds.UID, err)
@@ -167,7 +185,7 @@ func (k *kit) cmdSelftest() error {
 			}
 			return grafanaGet(hc, st, "/api/dashboards/uid/"+starterUID, nil)
 		}},
-		check{"grafana: device log readable through Grafana", func() error {
+		check{name: "grafana: device log readable through Grafana", needs: grafanaUnits, run: func() error {
 			q := map[string]any{"from": "now-1h", "to": "now", "queries": []map[string]any{{
 				"refId": "A", "datasource": map[string]string{"uid": "deevnet-logs-devices"},
 				"expr": fmt.Sprintf("%q", marker+"-device"), "queryType": "instant", "maxLines": 5,
@@ -196,7 +214,7 @@ func (k *kit) cmdSelftest() error {
 	checks = append(checks, k.selftestAlerting(st, hc, marker)...)
 	// The bucket store runs once a bucket exists (CHG-0073).
 	if bs, err := k.loadBuckets(); err == nil && len(bs) > 0 {
-		checks = append(checks, check{fmt.Sprintf("TLS bucket store :%d", s3Port), func() error {
+		checks = append(checks, check{name: fmt.Sprintf("TLS bucket store :%d", s3Port), run: func() error {
 			c, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp",
 				fmt.Sprintf("127.0.0.1:%d", s3Port), &tls.Config{RootCAs: pool, ServerName: st.name("s3")})
 			if err != nil {
@@ -207,16 +225,7 @@ func (k *kit) cmdSelftest() error {
 	}
 
 	fmt.Printf("tenant2backend selftest - tenant %s (index %d)\n\n", st.Tenant, st.Index)
-	res := selftestResult{At: time.Now().UTC(), Failed: []string{}}
-	for _, c := range checks {
-		if err := c.run(); err != nil {
-			fmt.Printf("  FAIL  %-52s %v\n", c.name, err)
-			res.Failed = append(res.Failed, c.name)
-			continue
-		}
-		fmt.Printf("  ok    %s\n", c.name)
-		res.Passed++
-	}
+	res := runChecks(os.Stdout, checks, offUnit)
 	if warn, err := k.certWarning(st); err == nil && warn != "" {
 		fmt.Printf("\n  warn  %s\n", warn)
 	}
@@ -225,10 +234,35 @@ func (k *kit) cmdSelftest() error {
 	}
 	fmt.Println()
 	if len(res.Failed) > 0 {
-		return fmt.Errorf("%d of %d checks failed", len(res.Failed), len(checks))
+		return fmt.Errorf("%d of %d checks failed", len(res.Failed), len(checks)-len(res.Skipped))
+	}
+	if len(res.Skipped) > 0 {
+		fmt.Printf("all %d checks passed; %d off with their services\n", res.Passed, len(res.Skipped))
+		return nil
 	}
 	fmt.Printf("all %d checks passed\n", len(checks))
 	return nil
+}
+
+// runChecks runs each check and prints its line. off names the first unit a
+// check needs that is turned off; such a check is skipped, not failed.
+func runChecks(w io.Writer, checks []check, off func([]string) string) selftestResult {
+	res := selftestResult{At: time.Now().UTC(), Failed: []string{}}
+	for _, c := range checks {
+		if u := off(c.needs); u != "" {
+			fmt.Fprintf(w, "  off   %-52s %s is turned off\n", c.name, u)
+			res.Skipped = append(res.Skipped, c.name)
+			continue
+		}
+		if err := c.run(); err != nil {
+			fmt.Fprintf(w, "  FAIL  %-52s %v\n", c.name, err)
+			res.Failed = append(res.Failed, c.name)
+			continue
+		}
+		fmt.Fprintf(w, "  ok    %s\n", c.name)
+		res.Passed++
+	}
+	return res
 }
 
 // selftestDeviceLog publishes one line as a device would - through a real
@@ -372,6 +406,9 @@ func (k *kit) lastSelftest() string {
 	}
 	when := r.At.Local().Format("2006-01-02 15:04")
 	if len(r.Failed) == 0 {
+		if len(r.Skipped) > 0 {
+			return fmt.Sprintf("passed (%d checks; %d off with their services) at %s", r.Passed, len(r.Skipped), when)
+		}
 		return fmt.Sprintf("passed (%d checks) at %s", r.Passed, when)
 	}
 	return fmt.Sprintf("FAILED %d at %s: %s - sudo tenant2backend selftest", len(r.Failed), when, strings.Join(r.Failed, "; "))

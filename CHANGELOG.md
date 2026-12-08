@@ -8,6 +8,17 @@ One tag covers everything this repository builds: the API, the two writers
 
 ## Unreleased
 
+### Changed
+
+- **`tenant2backend selftest` skips the checks of a service the owner turned off.** Each check
+  names the units it needs; when any is disabled or masked, as on a small Pi or a card whose own
+  app holds ntfy's port, the check shows `off` and neither passes nor fails. Before, only the
+  "service is running" lines did this, and the TLS, metrics, Grafana, Alertmanager and ntfy checks
+  still failed. `status` says how many checks were off at the last run.
+- **A new certificate, or a move to Deevnet's, no longer restarts a service the owner turned off.**
+  `tenant2backend cert install` and the Deevnet switch restarted ntfy and Grafana by name, which
+  started a disabled one again and failed on a masked one.
+
 ## 0.31.0 (2026-12-01)
 
 ### Added

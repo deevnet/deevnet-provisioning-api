@@ -283,7 +283,7 @@ func (k *kit) restartForCert() error {
 	if k.noExec {
 		return nil
 	}
-	if err := runCmd("systemctl", "restart", "mosquitto", "vmauth", "grafana", "deevnet-log-bridge", "ntfy"); err != nil {
+	if err := restartOn("mosquitto", "vmauth", "grafana", "deevnet-log-bridge", "ntfy"); err != nil {
 		return err
 	}
 	// The bucket store, only where it runs.

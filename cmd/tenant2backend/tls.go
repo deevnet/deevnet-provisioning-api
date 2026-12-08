@@ -186,7 +186,7 @@ func (k *kit) cmdRegenCerts() error {
 	}
 	// None of them re-reads its certificate on reload. Grafana presents it on
 	// 3000 too, and was left serving the old one until it was restarted.
-	if err := runCmd(append([]string{"systemctl", "restart"}, "mosquitto", "vmauth", "grafana", "ntfy")...); err != nil {
+	if err := restartOn("mosquitto", "vmauth", "grafana", "ntfy"); err != nil {
 		return err
 	}
 	return runCmd("systemctl", "try-restart", siloUnit)
