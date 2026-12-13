@@ -59,7 +59,8 @@ func (k *kit) cmdAccount(args []string) error {
 
 func (k *kit) accountAdd(args []string) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return fmt.Errorf("account add NAME [--device DEV] [--publish P]... [--subscribe S]... [--password-file FILE | --password PW]")
+		return fmt.Errorf("account add NAME [--device DEV] [--publish P]... [--subscribe S]... [--password-file FILE | --password PW]\n" +
+			"  NAME and the patterns without the tenant's prefix; NAME 20 characters at most; one pattern at least")
 	}
 	name := args[0]
 	fs := flag.NewFlagSet("account add", flag.ContinueOnError)

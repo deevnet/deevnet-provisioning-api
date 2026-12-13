@@ -203,19 +203,29 @@ func (k *kit) certInstall(fullchainPath, rootPath string) error {
 	for _, c := range certs[1:] {
 		inter.AddCert(c)
 	}
-	var missing []string
+	// A name missing and a chain that fails are told apart: the first is
+	// the request signed with too few names, the second the wrong CA or root.
+	var unnamed, unverified []string
 	for _, s := range kitServices {
 		n := s + "." + st.Tenant + "." + rootDomain
+		if leaf.VerifyHostname(n) != nil {
+			unnamed = append(unnamed, n)
+			continue
+		}
 		if _, err := leaf.Verify(x509.VerifyOptions{
 			Roots: rootPool, Intermediates: inter, DNSName: n,
 			KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		}); err != nil {
-			missing = append(missing, n)
+			unverified = append(unverified, n)
 		}
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("the certificate does not verify against the root for %s: ask for it with names %s",
-			strings.Join(missing, ", "), strings.Join(kitServices[1:], ", "))
+	if len(unnamed) > 0 {
+		return fmt.Errorf("the certificate does not name %s: it must name every service here, turned on or off, so have the request signed again with names %s",
+			strings.Join(unnamed, ", "), strings.Join(kitServices[1:], ", "))
+	}
+	if len(unverified) > 0 {
+		return fmt.Errorf("the certificate names %s but does not verify against %s: is it the Tenant Service CA's, under this root?",
+			strings.Join(unverified, ", "), rootPath)
 	}
 
 	if renewal {

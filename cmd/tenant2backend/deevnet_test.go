@@ -200,15 +200,22 @@ func TestInstallRefuses(t *testing.T) {
 	der, _ := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
 	foreign := pemBlock("CERTIFICATE REQUEST", der)
 
-	for why, full := range map[string][]byte{
-		"another key":           ca.sign(t, foreign, edsNames...),
-		"a name missing":        ca.sign(t, csr, "mqtt.eds.deevnet.net", "logs.eds.deevnet.net"),
-		"another tenant's":      ca.sign(t, csr, "mqtt.tdemo.deevnet.net", "logs.tdemo.deevnet.net", "grafana.tdemo.deevnet.net"),
-		"another root's":        other.sign(t, csr, edsNames...),
-		"only the site's names": ca.sign(t, csr, "mqtt.eds.home.deevnet.net", "logs.eds.home.deevnet.net", "grafana.eds.home.deevnet.net"),
+	// Each refusal says why: a name missing is not told as a chain failure.
+	for why, c := range map[string]struct {
+		full []byte
+		says string
+	}{
+		"another key":           {ca.sign(t, foreign, edsNames...), "not for the pending request's key"},
+		"a name missing":        {ca.sign(t, csr, "mqtt.eds.deevnet.net", "logs.eds.deevnet.net"), "does not name grafana.eds.deevnet.net"},
+		"another tenant's":      {ca.sign(t, csr, "mqtt.tdemo.deevnet.net", "logs.tdemo.deevnet.net", "grafana.tdemo.deevnet.net"), "does not name mqtt.eds.deevnet.net"},
+		"another root's":        {other.sign(t, csr, edsNames...), "does not verify against"},
+		"only the site's names": {ca.sign(t, csr, "mqtt.eds.home.deevnet.net", "logs.eds.home.deevnet.net", "grafana.eds.home.deevnet.net"), "does not name mqtt.eds.deevnet.net"},
 	} {
-		if err := k.cmdCert(&out, []string{"install", writeTemp(t, "f.pem", full), root}); err == nil {
+		err := k.cmdCert(&out, []string{"install", writeTemp(t, "f.pem", c.full), root})
+		if err == nil {
 			t.Errorf("%s: installed", why)
+		} else if !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v; want it to say %q", why, err, c.says)
 		}
 	}
 	if after, _ := os.ReadFile(k.serverFile()); !bytes.Equal(before, after) {
