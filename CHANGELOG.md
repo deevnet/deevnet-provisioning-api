@@ -8,6 +8,19 @@ One tag covers everything this repository builds: the API, the two writers
 
 ## Unreleased
 
+### Changed
+
+- **`tenant2backend cert install` says which way a certificate is wrong.** A certificate missing
+  some of the six names was refused as one that "does not verify against the root", which reads as
+  the wrong CA. It now says which names it lacks, and that a certificate must name every service,
+  turned on or off; a chain that does not verify still says so, naming the root file. Seen on the
+  EdS Pi on 2026-12-13, signed without `metrics`, `ntfy` and `s3`.
+- **`tenant2backend account add` states its rules in its help:** the name and patterns are given
+  without the tenant's prefix, the name is 20 characters at most, one pattern is required, and an
+  existing account is replaced by `account rm` and then `add`.
+- **A command run without `sudo` says to use it**, instead of stopping at "open
+  /etc/backend/kit.json: permission denied".
+
 ## 0.32.0 (2026-12-08)
 
 ### Changed

@@ -341,6 +341,9 @@ func (k *kit) loadState() (state, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return st, fmt.Errorf("not initialised: run tenant2backend init (first boot does this)")
 	}
+	if errors.Is(err, os.ErrPermission) {
+		return st, fmt.Errorf("%s is root's: run it with sudo", k.stateFile())
+	}
 	if err != nil {
 		return st, err
 	}

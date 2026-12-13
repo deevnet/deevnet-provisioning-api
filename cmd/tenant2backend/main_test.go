@@ -313,3 +313,18 @@ func TestInitWritesGrafanaSecretsAndKitEnvWaitsForTheOrg(t *testing.T) {
 		}
 	}
 }
+
+// Read without root, the state file says to use sudo rather than only
+// "permission denied".
+func TestStateWithoutRootSaysSudo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	k, _ := initKit(t, "tenant=eds\nindex=2\n")
+	if err := os.Chmod(k.stateFile(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.loadState(); err == nil || !strings.Contains(err.Error(), "run it with sudo") {
+		t.Errorf("loadState without permission: %v", err)
+	}
+}

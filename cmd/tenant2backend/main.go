@@ -60,6 +60,10 @@ const usage = `tenant2backend - your tenant's backend on a machine of your own, 
                                           --app, kit.env carries that account's login
   tenant2backend account add NAME [--device DEV] [--publish P]... [--subscribe S]...
                                           [--password-file FILE | --password PW]
+                                          NAME and the patterns without the tenant's prefix:
+                                          lp-stand-01 is the login TENANT-lp-stand-01, and NAME
+                                          is 20 characters at most. One pattern at least. An
+                                          existing account is replaced by account rm, then add
   tenant2backend account list
   tenant2backend account rm NAME
   tenant2backend names [list | set N... | add N... | rm N...]
