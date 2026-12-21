@@ -10,7 +10,8 @@
 #   2. Tag: vX.Y.Z on the release's merge commit, after vet and test pass there.
 #   3. Stage: the image and every binary this repository builds, from the tag.
 #   4. Deploy: the log writer, then the API (which needs OpenBao open), then a
-#      check that the API answers /version with vX.Y.Z, and a fresh update scan.
+#      check that the API answers /version with vX.Y.Z, discovery, and a fresh
+#      update scan.
 #
 # A release whose notes have an `### Upgrading` section stops before step 1:
 # it may need a change record. UPGRADING_OK=1 carries on.
@@ -210,6 +211,9 @@ else
   fi
 fi
 
+# The watcher reads running versions from the newest discovery report, so the
+# site is read again first; unreachable hosts elsewhere don't stop the release.
+run make -C "$MGMT_DIR" discover >/dev/null 2>&1 || echo "   make discover reported failures elsewhere; the API's host is checked below"
 run make -C "$BUILDER_DIR" update-watch-now >/dev/null
 echo
 echo "released $TAG: tagged, staged and running. If you opened OpenBao for this, make bao-close."
