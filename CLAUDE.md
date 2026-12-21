@@ -30,6 +30,7 @@ make image    # podman build localhost/deevnet-api:<version>
 make stage    # save the image under the Builder's artifact root (needs a clean, tagged tree)
 make stage-pi # tenant2backend + deevnet-log-user for linux/arm64, for the image factory's pi-backend image
 make stage-vm # the same for linux/amd64, for the take-home VM image (CHG-0074)
+make release  # one step from merged work to the substrate running it (scripts/release.sh)
 ```
 
 ## Rules that are easy to get wrong
@@ -44,6 +45,13 @@ make stage-vm # the same for linux/amd64, for the take-home VM image (CHG-0074)
   `## Unreleased`, in the same commit. Tagging renames that heading to `## X.Y.Z (date)`. The site
   renders the file as Release Notes. A new required variable or a changed default goes under
   `### Upgrading`.
+- **A release is cut with `make release`, on the Builder, and ends with the substrate running it.**
+  It turns `## Unreleased` into the next version and opens that pull request beside one in
+  `deevnet.mgmt` pinning the API and the log writer to the tag; once both are merged it tags the
+  release's merge commit, stages everything this repository builds, deploys the log writer and the
+  API, and checks `/version`. It stops for OpenBao when it is sealed and for notes with
+  `### Upgrading`, which may need a change record; running it again resumes. Don't tag or stage by
+  hand: a tag the substrate doesn't run is what the update watcher reports as the API being behind.
 - **Standard library first.** Routing is `net/http`'s `ServeMux` with method patterns. The
   dependencies are `pgx/v5`, `madmin-go/v3`, whose admin API encrypts request bodies, which is
   not worth reimplementing, and `minio-go/v7`, which `madmin-go` already brings, for purging a
