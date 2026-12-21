@@ -41,12 +41,13 @@ LDFLAGS := -s -w \
 
 REDOCLY ?= npx --yes @redocly/cli@1.34.5
 
-.PHONY: default help test test-integration vet spec-lint site site-serve build build-writer build-log-writer build-pi image stage stage-writer stage-log-writer stage-pi stage-vm clean
+.PHONY: default help release test test-integration vet spec-lint site site-serve build build-writer build-log-writer build-pi image stage stage-writer stage-log-writer stage-pi stage-vm clean
 
 default: help
 
 help:
 	@echo "Targets:"
+	@echo "  release one step from merged work to the substrate running it (scripts/release.sh)"
 	@echo "  test    go test ./..."
 	@echo "  test-integration"
 	@echo "          the same tests against throwaway PostgreSQL, PowerDNS, MinIO and Grafana containers"
@@ -177,6 +178,12 @@ build-pi:
 	for c in $(KIT) $(LOGWRITER); do \
 	  CGO_ENABLED=0 GOOS=linux GOARCH=$(PI_ARCH) go build -trimpath -ldflags "$(LDFLAGS)" -o $(PI_BIN)/$$c ./cmd/$$c || exit 1; \
 	done
+
+# One step from merged work to the substrate running it: release notes and the
+# deevnet.mgmt pin (as pull requests, waited on), tag, stage, deploy. Re-run it
+# to resume after a stop. VERSION=X.Y.Z, DRY_RUN=1, UPGRADING_OK=1: see the script.
+release:
+	@scripts/release.sh
 
 image:
 	podman build \
