@@ -74,7 +74,8 @@ wait_merged() { # branch repo what
     case $state in
       MERGED) echo "   $3: merged"; return 0 ;;
       CLOSED) die "$3 ($2, $1) was closed without merging" ;;
-      NONE) die "$3: no pull request for $1 in $2" ;;
+      NONE) [ "$DRY_RUN" = 1 ] && { echo "   $3: would be opened, then waited on"; return 0; }
+            die "$3: no pull request for $1 in $2" ;;
     esac
     [ "$DRY_RUN" = 1 ] && { echo "   $3: $state, would wait for its merge"; return 0; }
     [ "$waited" -ge "$WAIT_SECS" ] && die "$3 not merged after ${WAIT_SECS}s; run make release again once it is"
@@ -108,7 +109,7 @@ if [ $RELEASED = 0 ]; then
       (cd "$WT" && gh pr create --repo "$REPO" --base main --head "$API_BRANCH" \
         --title "Release $VERSION" --body "Release $VERSION: $SUMMARY. Opened by \`make release\`, which tags, stages and deploys it once this and its pin in deevnet.mgmt are merged.")
     fi
-    run git worktree remove --force "$WT"; trap - EXIT
+    run git worktree remove --force "$WT"; rmdir "$WT" 2>/dev/null || true; trap - EXIT
   else
     echo "   the release pull request is already open"
   fi
@@ -129,7 +130,7 @@ if [ $RELEASED = 0 ]; then
     else
       echo "   would pin deevnet_api_version and victorialogs_writer_binary to $TAG in a deevnet.mgmt pull request"
     fi
-    run git -C "$MGMT_DIR" worktree remove --force "$WT"; trap - EXIT
+    run git -C "$MGMT_DIR" worktree remove --force "$WT"; rmdir "$WT" 2>/dev/null || true; trap - EXIT
   else
     echo "   the pin pull request is already open"
   fi
@@ -152,7 +153,7 @@ if [ $TAGGED = 0 ]; then
   WT=$(mktemp -d); trap 'git worktree remove --force "$WT" 2>/dev/null || true' EXIT
   run git worktree add -q --detach "$WT" "$TARGET"
   run make -C "$WT" vet test
-  run git worktree remove --force "$WT"; trap - EXIT
+  run git worktree remove --force "$WT"; rmdir "$WT" 2>/dev/null || true; trap - EXIT
   run git tag -a "$TAG" -m "Release $VERSION" "$TARGET"
   run git push -q origin "$TAG"
 fi
@@ -168,7 +169,7 @@ else
   WT=$(mktemp -d); trap 'git worktree remove --force "$WT" 2>/dev/null || true' EXIT
   run git worktree add -q --detach "$WT" "$TAG"
   run make -C "$WT" stage stage-writer stage-log-writer stage-pi stage-vm ARTIFACTS_ROOT="$ARTIFACTS_ROOT"
-  run git worktree remove --force "$WT"; trap - EXIT
+  run git worktree remove --force "$WT"; rmdir "$WT" 2>/dev/null || true; trap - EXIT
 fi
 
 # --- 4. Deploy ------------------------------------------------------------------
