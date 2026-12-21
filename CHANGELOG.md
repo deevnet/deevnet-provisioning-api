@@ -8,6 +8,8 @@ One tag covers everything this repository builds: the API, the two writers
 
 ## Unreleased
 
+## 0.33.0 (2026-12-21)
+
 ### Changed
 
 - **`tenant2backend cert install` says which way a certificate is wrong.** A certificate missing
