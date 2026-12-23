@@ -84,8 +84,9 @@ make release  # one step from merged work to the substrate running it (scripts/r
 - **A workload's identity is derived, never allocated by hand** (ADR-0015 §12): ordinal from the
   store, then VMID, MAC and address from it. Re-applying a workload keeps all four.
 - **SDN apply is cluster-wide**, so the service holds one lock across tenants while it applies.
-- **Proxmox answers 500, not 404, for an absent SDN object.** The client reads "does not exist" in
-  a 500 body as not-found; don't "fix" that by trusting the status alone.
+- **Proxmox answers 500 or 400, not 404, for an absent object.** The client reads "does not exist"
+  in a 500 body (PVE 8.4's SDN objects, a VM on 9.3) and "could not find" in a 400 body (an SDN
+  zone, VNet or its subnets on PVE 9.3) as not-found; don't "fix" that by trusting the status alone.
 - **Egress stays pulled by the exit node** (ADR-0015 §7): the API writes SDN and VMs through the
   PVE API, never files on a hypervisor.
 - **Configuration is environment only.** The container has no config file, and secrets arrive

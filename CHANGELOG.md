@@ -8,6 +8,14 @@ One tag covers everything this repository builds: the API, the two writers
 
 ## Unreleased
 
+### Fixed
+
+- **A tenant's network is created on a Proxmox VE 9 node that has never carried it.** PVE 9.3
+  answers a read of an absent SDN zone, VNet or VNet's subnets with 400 "could not find", not the
+  500 "does not exist" PVE 8.4 gave, and the API took that for a failure: every tenant create, and
+  every reconcile onto a new node, failed at the `network` step (found moving the tenants to a new
+  hypervisor, CHG-0129). Any other 400 is still an error.
+
 ## 0.33.0 (2026-12-21)
 
 ### Changed
