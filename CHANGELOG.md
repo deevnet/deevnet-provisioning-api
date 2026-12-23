@@ -8,6 +8,8 @@ One tag covers everything this repository builds: the API, the two writers
 
 ## Unreleased
 
+## 0.34.0 (2026-12-23)
+
 ### Fixed
 
 - **A tenant's network is created on a Proxmox VE 9 node that has never carried it.** PVE 9.3
