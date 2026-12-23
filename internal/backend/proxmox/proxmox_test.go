@@ -81,6 +81,31 @@ func TestAbsentSDNObjectReadsAsNotFound(t *testing.T) {
 	if err := c.get(context.Background(), "/cluster/sdn/zones/tprobe", &out); !errors.Is(err, errNotFound) {
 		t.Fatalf("err = %v, want errNotFound", err)
 	}
+	// What PVE 9.3 answers for a zone, a VNet and a VNet's subnets that are not there.
+	for _, body := range []string{
+		`{"data":null,"errors":{"zone":"could not find zone 'tprobe'"},"message":"Parameter verification failed.\n"}`,
+		`{"message":"Parameter verification failed.\n","errors":{"vnet":"could not find vnet 'tprobe0'"},"data":null}`,
+	} {
+		srv9 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(body))
+		}))
+		c9 := New(srv9.URL, "t@pve!x", "s", tenanttest.MobileSite(), false)
+		if err := c9.get(context.Background(), "/cluster/sdn/zones/tprobe", &out); !errors.Is(err, errNotFound) {
+			t.Errorf("PVE 9 body %s: err = %v, want errNotFound", body, err)
+		}
+		srv9.Close()
+	}
+	// Any other 400 is still an error.
+	srv400 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"errors":{"vrf-vxlan":"value must be at least 1"},"message":"Parameter verification failed.\n"}`))
+	}))
+	defer srv400.Close()
+	c400 := New(srv400.URL, "t@pve!x", "s", tenanttest.MobileSite(), false)
+	if err := c400.get(context.Background(), "/cluster/sdn/zones/tprobe", &out); err == nil || errors.Is(err, errNotFound) {
+		t.Fatalf("err = %v, want a real failure", err)
+	}
 	// A real 500 is still an error.
 	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

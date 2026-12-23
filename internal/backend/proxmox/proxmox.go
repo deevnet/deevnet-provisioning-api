@@ -169,10 +169,17 @@ func (c *Client) request(ctx context.Context, method, path string, body map[stri
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
 		return errNotFound
-	// Reading an absent SDN object answers 500 with "does not exist", not 404,
-	// so "is it there" has to read the message (checked on PVE 8.4).
+	// Reading an absent object answers 500 with "does not exist", not 404,
+	// so "is it there" has to read the message (checked on PVE 8.4; a VM still
+	// answers so on PVE 9.3).
 	case method == http.MethodGet && resp.StatusCode == http.StatusInternalServerError &&
 		strings.Contains(string(raw), "does not exist"):
+		return errNotFound
+	// PVE 9 (libpve-network-perl 1.6.16) answers an absent SDN zone, VNet or
+	// VNet's subnets with 400 "could not find zone|vnet '<name>'" in errors, as a
+	// parameter that failed verification. Checked on PVE 9.3.1, CHG-0129.
+	case method == http.MethodGet && resp.StatusCode == http.StatusBadRequest &&
+		strings.Contains(string(raw), "could not find "):
 		return errNotFound
 	case resp.StatusCode >= 300:
 		// Proxmox puts the reason in the status line and in "errors".
